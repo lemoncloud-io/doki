@@ -329,7 +329,7 @@ Humans and LLMs read the same documents. Each document owns a different layer.
 
 ## Skills
 
-The skill documents in `projects/second-brain/config/skills/` are the source of truth for each workflow. Folder-style skills (`pdf2md-ingest`, `hwp2md-ingest`, `doc2md-ingest`, `medium-digest`) are exposed to Claude Code automatically through symlinks in `.claude/skills/`.
+The skill documents in `projects/second-brain/config/skills/` are the source of truth for each workflow. Folder-style skills (`pdf2md-ingest`, `hwp2md-ingest`, `doc2md-ingest`, `medium-digest`) are exposed automatically through symlinks: in `.claude/skills/` for Claude Code, and the same links in `.agents/skills/` for Codex and other agents.
 
 | Skill | Role |
 | --- | --- |

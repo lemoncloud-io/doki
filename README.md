@@ -341,7 +341,7 @@ node projects/knowledge-viewer/config/app/start.ts   # → http://127.0.0.1:8778
 
 ## 스킬
 
-각 워크플로우의 진실원은 `projects/second-brain/config/skills/`의 스킬 문서다. 폴더형 스킬(`pdf2md-ingest`, `hwp2md-ingest`, `doc2md-ingest`, `medium-digest`)은 `.claude/skills/`의 심링크로 Claude Code에 자동 노출된다.
+각 워크플로우의 진실원은 `projects/second-brain/config/skills/`의 스킬 문서다. 폴더형 스킬(`pdf2md-ingest`, `hwp2md-ingest`, `doc2md-ingest`, `medium-digest`)은 `.claude/skills/`의 심링크로 Claude Code에, `.agents/skills/`의 같은 심링크로 Codex 등에 자동 노출된다.
 
 | 스킬 | 역할 |
 | --- | --- |

@@ -63,7 +63,8 @@ next_action: "실제 개발 요청 1건으로 이 진입 순서를 밟아 보고
 - **확인 없이 끝내지 않는다.** 배포했다는 말이 아니라 업로드 → 저장 → 검색이 실제로 된 결과로 끝낸다.
 - **비용 방어는 예산 알림이다.** 배포 키 정책이 못 막는 비용(DynamoDB 용량, Lambda 실행량)이 있다 — 계정 준비 단계의 예산 알림을 꼭 건다.
 - **반복되는 절차는 스킬로 만든다.** 같은 요청을 두 번 이상 받으면 `projects/<name>/config/skills/` 에 스킬로 적는다.
-  Claude Code 가 자동으로 찾게 하려면 폴더형(`<name>/SKILL.md`)으로 만들고 `.claude/skills/<name>` 에 상대 경로 심링크를 둔다
+  Claude Code 가 자동으로 찾게 하려면 폴더형(`<name>/SKILL.md`)으로 만들고 `.claude/skills/<name>` 에 상대 경로 심링크를 둔다.
+  Codex 등이 찾게 하려면 `.agents/skills/<name>` 에 같은 심링크를 하나 더 둔다
   (루트 `README.md` § 스킬의 폴더형 스킬과 같은 방식).
 
 ## Related
