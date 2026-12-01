@@ -592,7 +592,7 @@ const fetchSite = (ctx, url, reserveMs = 0) =>
  * @param {Ctx} ctx
  * @param {{ endpoint: string, account: string, site: { bucket: string, distributionId: string, domain: string }, file: string, project: string,
  *   stage: string, cwd: string, resume?: string, target?: string, replace?: boolean, artifact?: Artifact, build?: { command: string, ms: number },
- *   command?: 'up'|'site', dist?: string }} a `replace` skips the name check (§ 5.3);
+ *   command?: 'up'|'site', dist?: string }} a `replace` skips the name check;
  *   `target` is recorded as is (`up` passes its folder or file); without it the receipt records the html file;
  *   `command` and `dist` shape the name-taken `To replace:` line (default `up`)
  * @returns {Promise<{ status: 'completed', url: string, deployId: string, receipt: string }>}

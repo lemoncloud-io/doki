@@ -1,7 +1,6 @@
 ---
 name: self-deploy
 description: 사용자의 AWS 계정(두유 클라우드)에 설치된 배포 API로 HTML 파일 하나나 프런트 프로젝트를 배포하고 주소를 준다. 사용자가 "셀프배포 해줘", "두유 클라우드에 올려줘", "내가 만든 거(아티팩트 · 화면) 배포해줘"처럼 만든 것을 올려 달라고 할 때 쓴다.
-origin: lemoncloud-io/knowledge@0b3f3019:projects/eureka-deploy/skills/self-deploy/SKILL.md
 ---
 
 # HTML 배포
