@@ -1410,7 +1410,8 @@ export const up = async (ctx, a) => {
         ? await step('build', () => buildProject(front.dir, { env, limitMs: (env.SELF_DEPLOY_FAKE && Number(env.SELF_DEPLOY_BUILD_MS)) || DEFAULT_BUILD_MS }))
         : undefined;
     const siteDir = findSiteDir(front.dir, a.dist);
-    const artifact = await step('site', () => packSite(siteDir));
+    const rerun = `${rerunLine('up', shellArg(a.target), a.project, a)}${distArg(a.dist)}${a.replace ? ' --replace' : ''}`;
+    const artifact = await step('site', () => packSite(siteDir, { rerun }));
     // The build has its own limit; the upload gets the whole budget from here (FRONT.md, PLAN-3 task 3).
     const uploadCtx = build && ctx.budgetMs ? { ...ctx, deadline: Date.now() + ctx.budgetMs } : ctx;
     return step('site', () => staticDeploy(uploadCtx, { ...deploy, file: siteDir, artifact, build, dist: a.dist }));
@@ -1582,12 +1583,31 @@ const listFiles = async (root, rel = '') => {
  *   refs: { path: string, sha256: string }[] }} Artifact a packed site; only `sha256` · `root` · `files` · `bytes` · `at` go in a receipt
  */
 
+/** A quoted or url( value that starts at the site root: `"/x"`, `'/x'`, `` `/x` ``, `url(/x)`; not `//host`. */
+const ROOT_REF_RE = /(?:["'`]|url\()\/(?!\/)([^"'`()\s?#]+)/g;
+
 /**
- * The zip of a built site folder, with index.html rewritten (FRONT.md § 5). Stops (exit 2) over the limits or on absolute paths.
+ * Paths in the site's .js · .mjs · .css files that point at the site root and name a file of the site (SPEC § 11 경로 기준).
+ * A root path that is not a site file (a route, an API path) is not counted.
+ * @param {{ name: string, bytes: Buffer }[]} entries
+ * @returns {{ ref: string, file: string }[]} unique refs, in entry order
+ */
+export const rootRefs = entries => {
+    const names = new Set(entries.map(e => e.name));
+    const found = entries
+        .filter(e => /\.(m?js|css)$/.test(e.name))
+        .flatMap(e => [...e.bytes.toString('utf8').matchAll(ROOT_REF_RE)].filter(m => names.has(m[1])).map(m => ({ ref: `/${m[1]}`, file: e.name })));
+    return found.filter((r, i) => found.findIndex(o => o.ref === r.ref) === i);
+};
+
+/**
+ * The zip of a built site folder, with index.html rewritten (FRONT.md § 5). Stops (exit 2) over the limits, and on a JS · CSS
+ * path that points at the site root (SPEC § 11 경로 기준) with `rerun` as the next line.
  * @param {string} siteDir
+ * @param {{ rerun?: string }} [o] the full re-run line for the absolute-paths stop
  * @returns {Promise<Artifact>}
  */
-export const packSite = async siteDir => {
+export const packSite = async (siteDir, { rerun } = {}) => {
     const names = await listFiles(siteDir);
     if (!names.includes('index.html'))
         throw inputError('no-site-folder', `no regular index.html at the top of ${siteDir}.\n${STOP} ${siteDir} has no index.html at its top, so nothing was deployed; --dist names the folder that holds index.html.`);
@@ -1607,6 +1627,14 @@ export const packSite = async siteDir => {
         return out === text ? e : { name: e.name, bytes: Buffer.from(out, 'utf8') };
     };
     const entries = read.map(relative);
+    const rooted = rootRefs(entries);
+    if (rooted.length)
+        throw inputError(
+            'absolute-paths',
+            `the built files point at the site root: ${rooted.slice(0, 5).map(r => `"${r.ref}" (${r.file})`).join(', ')}${rooted.length > 5 ? `, and ${rooted.length - 5} more` : ''}.\n` +
+                `The site is served from a folder, so these files would not load. Set the build's base path to "./" in the project's build settings (for example Vite base, Create React App homepage, Next.js basePath and assetPrefix).\n` +
+                (rerun ? `Re-run with: ${rerun}` : 'Then run the same command again.'),
+        );
     const index = entries.find(e => e.name === 'index.html').bytes;
     const zip = zipOf(entries);
     if (zip.length > MAX_ZIP_BYTES)
@@ -1650,6 +1678,18 @@ const npm = (args, opts) =>
     });
 
 /**
+ * Build arguments that make the bundle's paths relative (SPEC § 11 경로 기준): `-- --base ./` for a Vite project whose
+ * build script ends in `vite build` (npm appends `--` arguments to the end of the script). Others: none.
+ * @param {{ dependencies?: object, devDependencies?: object, scripts?: { build?: string } }} pkg
+ * @returns {string[]}
+ */
+export const baseArgs = pkg => {
+    const vite = 'vite' in { ...pkg.dependencies, ...pkg.devDependencies };
+    const last = String(pkg.scripts?.build ?? '').split(/&&|;/).pop().trim();
+    return vite && /^vite build(\s|$)/.test(last) ? ['--', '--base', './'] : [];
+};
+
+/**
  * Installs (when there are dependencies) and runs `npm run build` in `dir`, with no `AWS_` variable in the child's env.
  * On failure the last 20 output lines go to stderr as they are.
  * ponytail: the time limit kills npm only; a grandchild that ignores npm's forwarded signal may outlive it.
@@ -1666,7 +1706,7 @@ export const buildProject = async (dir, { env, limitMs }) => {
     const hasDeps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length > 0;
     const install = hasDeps ? [(await exists('package-lock.json')) ? ['ci'] : ['install']] : [];
     // `--silent`: no `> node build.mjs` banner from npm, so the failure tail holds the build's own output only.
-    const steps = [...install, ['run', '--silent', 'build']];
+    const steps = [...install, ['run', '--silent', 'build', ...baseArgs(pkg)]];
     const childEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('AWS_')));
     const started = performance.now();
     const failed = await steps.reduce(async (prev, args) => {
