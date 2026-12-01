@@ -1098,7 +1098,7 @@ export const checkInstaller = async (ctx, endpoint, project, { front = false } =
     if (missing.length) return { missing };
     const names = await callTool(ctx, endpoint, TOOL.names, { project }).catch(asReadFailure('check', TOOL.names));
     if (!passed(names) || !names.output?.short) throw readFailed('check', TOOL.names, names.http);
-    return { missing };
+    return { missing, deployId: typeof names.output.deployId === 'string' ? names.output.deployId : undefined };
 };
 
 /**
@@ -1367,6 +1367,13 @@ const upInput = async a => {
     }
     if (front) {
         checkProjectName(a, 'up', target, a.dist);
+        if (front.build && (await nextExportOff(front.dir)))
+            throw inputError(
+                'static-export-off',
+                `${target} is a Next.js project, and next.config does not set output: 'export', so its build makes no static site.\n` +
+                    `Set output: 'export' in next.config (and images: { unoptimized: true } if the app uses next/image). An app that needs API routes, server actions or server rendering cannot be deployed as a static site; tell the user so instead.\n` +
+                    `Re-run with: ${rerunLine('up', shellArg(target), project, a)}${distArg(a.dist)}`,
+            );
         // No build will run: the site folder is already there to check, before any AWS call (SPEC § 3.6).
         if (!front.build) findSiteDir(front.dir, a.dist);
         return { front };
@@ -1401,7 +1408,7 @@ export const up = async (ctx, a) => {
         });
     await step('doctor', () => doctor(ctx));
     const found = await step('find', () => findInstaller(ctx));
-    const { missing } = await step('check', () => checkInstaller(ctx, found.endpoint, a.project, { front: !!front }));
+    const { missing, deployId } = await step('check', () => checkInstaller(ctx, found.endpoint, a.project, { front: !!front }));
     if (missing.length) throw toolsMissing(missing);
     const deploy = { endpoint: found.endpoint, account: found.account, site: found.site, project: a.project, stage: a.stage, cwd: a.cwd, resume: a.resume, replace: a.replace, target: targetKey(a.cwd, a.target) };
     if (!front) return step('static', () => staticDeploy(ctx, { ...deploy, file }));
@@ -1411,7 +1418,9 @@ export const up = async (ctx, a) => {
         : undefined;
     const siteDir = findSiteDir(front.dir, a.dist);
     const rerun = `${rerunLine('up', shellArg(a.target), a.project, a)}${distArg(a.dist)}${a.replace ? ' --replace' : ''}`;
-    const artifact = await step('site', () => packSite(siteDir, { rerun }));
+    // The site folder's path (`/<deployId>/<stage>/<region>/`): named in absolute-paths, stripped from HTML links (SPEC § 11 경로 기준).
+    const base = deployId && found.site?.domain ? new URL(siteUrlFor(ctx, found.site, folderFor(deployId, a.stage, ctx.region))).pathname : undefined;
+    const artifact = await step('site', () => packSite(siteDir, { rerun, base }));
     // The build has its own limit; the upload gets the whole budget from here (FRONT.md, PLAN-3 task 3).
     const uploadCtx = build && ctx.budgetMs ? { ...ctx, deadline: Date.now() + ctx.budgetMs } : ctx;
     return step('site', () => staticDeploy(uploadCtx, { ...deploy, file: siteDir, artifact, build, dist: a.dist }));
@@ -1492,11 +1501,14 @@ const linkText = html => html.replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*
  * ponytail: html attributes only; absolute paths inside JS bundles or CSS `url()` are not rewritten.
  * @param {string} html
  * @param {number} [depth] folders between the site top and the page
+ * @param {string} [base] the site folder's path (`/<deployId>/<stage>/<region>/`); a link under it loses that part first
  * @returns {{ html: string }}
  */
-export const rewriteIndex = (html, depth = 0) => {
+export const rewriteIndex = (html, depth = 0, base) => {
     const up = depth ? '../'.repeat(depth) : './';
-    return { html: html.replace(ATTR_RE, (m, attr, eq, q, value) => (value.startsWith('/') && !value.startsWith('//') ? `${attr}${eq}${q}${up}${value.slice(1)}${q}` : m)) };
+    /** @param {string} value @returns {string} the path after the site folder, or after the leading `/` */
+    const rel = value => (base && value.startsWith(base) ? value.slice(base.length) : value.slice(1));
+    return { html: html.replace(ATTR_RE, (m, attr, eq, q, value) => (value.startsWith('/') && !value.startsWith('//') ? `${attr}${eq}${q}${up}${rel(value)}${q}` : m)) };
 };
 
 /**
@@ -1586,9 +1598,12 @@ const listFiles = async (root, rel = '') => {
 /** A quoted or url( value that starts at the site root: `"/x"`, `'/x'`, `` `/x` ``, `url(/x)`; not `//host`. */
 const ROOT_REF_RE = /(?:["'`]|url\()\/(?!\/)([^"'`()\s?#]+)/g;
 
+/** File types a page loads as assets; a root path to another site file (Next.js's "/index.txt" suffix check) is not counted. */
+const ASSET_RE = /\.(svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|css|m?js|json|mp4|webm|mp3|wav|ogg)$/i;
+
 /**
- * Paths in the site's .js · .mjs · .css files that point at the site root and name a file of the site (SPEC § 11 경로 기준).
- * A root path that is not a site file (a route, an API path) is not counted.
+ * Paths in the site's .js · .mjs · .css files that point at the site root and name an asset file of the site (SPEC § 11 경로 기준).
+ * A root path that is not a site file (a route, an API path) or not an asset type is not counted.
  * @param {{ name: string, bytes: Buffer }[]} entries
  * @returns {{ ref: string, file: string }[]} unique refs, in entry order
  */
@@ -1596,7 +1611,7 @@ export const rootRefs = entries => {
     const names = new Set(entries.map(e => e.name));
     const found = entries
         .filter(e => /\.(m?js|css)$/.test(e.name))
-        .flatMap(e => [...e.bytes.toString('utf8').matchAll(ROOT_REF_RE)].filter(m => names.has(m[1])).map(m => ({ ref: `/${m[1]}`, file: e.name })));
+        .flatMap(e => [...e.bytes.toString('utf8').matchAll(ROOT_REF_RE)].filter(m => names.has(m[1]) && ASSET_RE.test(m[1])).map(m => ({ ref: `/${m[1]}`, file: e.name })));
     return found.filter((r, i) => found.findIndex(o => o.ref === r.ref) === i);
 };
 
@@ -1604,10 +1619,10 @@ export const rootRefs = entries => {
  * The zip of a built site folder, with index.html rewritten (FRONT.md § 5). Stops (exit 2) over the limits, and on a JS · CSS
  * path that points at the site root (SPEC § 11 경로 기준) with `rerun` as the next line.
  * @param {string} siteDir
- * @param {{ rerun?: string }} [o] the full re-run line for the absolute-paths stop
+ * @param {{ rerun?: string, base?: string }} [o] the full re-run line for the absolute-paths stop; the site folder's path
  * @returns {Promise<Artifact>}
  */
-export const packSite = async (siteDir, { rerun } = {}) => {
+export const packSite = async (siteDir, { rerun, base } = {}) => {
     const names = await listFiles(siteDir);
     if (!names.includes('index.html'))
         throw inputError('no-site-folder', `no regular index.html at the top of ${siteDir}.\n${STOP} ${siteDir} has no index.html at its top, so nothing was deployed; --dist names the folder that holds index.html.`);
@@ -1622,7 +1637,7 @@ export const packSite = async (siteDir, { rerun } = {}) => {
     const relative = e => {
         if (!e.name.endsWith('.html')) return e;
         const text = e.bytes.toString('utf8');
-        const out = rewriteIndex(text, e.name.split('/').length - 1).html;
+        const out = rewriteIndex(text, e.name.split('/').length - 1, base).html;
         // Nothing rewritten: the original bytes, so a page that is not UTF-8 is not re-encoded.
         return out === text ? e : { name: e.name, bytes: Buffer.from(out, 'utf8') };
     };
@@ -1632,7 +1647,8 @@ export const packSite = async (siteDir, { rerun } = {}) => {
         throw inputError(
             'absolute-paths',
             `the built files point at the site root: ${rooted.slice(0, 5).map(r => `"${r.ref}" (${r.file})`).join(', ')}${rooted.length > 5 ? `, and ${rooted.length - 5} more` : ''}.\n` +
-                `The site is served from a folder, so these files would not load. Set the build's base path to "./" in the project's build settings (for example Vite base, Create React App homepage, Next.js basePath and assetPrefix).\n` +
+                `The site is served from a folder, so these files would not load. Set the build's base path to "./" in the project's build settings (for example Vite base, Create React App homepage).\n` +
+                (base ? `The site's folder is ${base}. A framework that only takes an absolute base uses that path (Next.js: basePath '${base.replace(/\/$/, '')}').\n` : '') +
                 (rerun ? `Re-run with: ${rerun}` : 'Then run the same command again.'),
         );
     const index = entries.find(e => e.name === 'index.html').bytes;
@@ -1676,6 +1692,22 @@ const npm = (args, opts) =>
         child.on('error', e => resolve({ code: null, output: `${Buffer.concat(chunks)}${e.message}\n`, notStarted: child.pid === undefined }));
         child.on('close', code => resolve({ code, output: Buffer.concat(chunks).toString('utf8') }));
     });
+
+/**
+ * A Next.js project (`next` dependency, build script ending in `next build`) whose next.config.{js,mjs,cjs,ts} does not
+ * hold `output: 'export'`: its build makes no static site (SPEC § 11 Next.js 정적 내보내기). The config is read as text, never run.
+ * ponytail: a config built by a function or spread from another file is missed; the build then ends in no-site-folder.
+ * @param {string} dir
+ * @returns {Promise<boolean>}
+ */
+export const nextExportOff = async dir => {
+    const pkg = await fs.readFile(path.join(dir, 'package.json'), 'utf8').then(JSON.parse).catch(() => undefined);
+    const next = !!pkg && 'next' in { ...pkg.dependencies, ...pkg.devDependencies };
+    const last = String(pkg?.scripts?.build ?? '').split(/&&|;/).pop().trim();
+    if (!next || !/^next build(\s|$)/.test(last)) return false;
+    const configs = await Promise.all(['js', 'mjs', 'cjs', 'ts'].map(x => fs.readFile(path.join(dir, `next.config.${x}`), 'utf8').catch(() => '')));
+    return !configs.some(c => /output\s*:\s*["'`]export["'`]/.test(c));
+};
 
 /**
  * Build arguments that make the bundle's paths relative (SPEC § 11 경로 기준): `-- --base ./` for a Vite project whose
@@ -1882,6 +1914,11 @@ export const unzipEntries = (buf, shown) => {
     const files = heads.filter(h => !h.name.endsWith('/') && !h.name.startsWith('__MACOSX/') && (h.mode & 0o170000) !== 0o120000);
     const total = files.reduce((t, h) => t + h.size, 0);
     if (total > MAX_UNZIP_BYTES) throw bad(`unpacks to ${total} bytes; the limit is ${MAX_UNZIP_BYTES}`);
+    // A file named like a folder another entry sits in (`a` and `a/b`) cannot be written; stop before writing anything.
+    const parts = files.map(h => h.name.split('/').filter(s => s && s !== '.'));
+    const dirs = new Set(parts.flatMap(p => p.slice(0, -1).map((_, i) => p.slice(0, i + 1).join('/'))));
+    const clash = parts.find(p => !p.length || dirs.has(p.join('/')));
+    if (clash) throw bad(`has a file and a folder with the same name: ${clash.join('/') || '.'}`);
     return files.map(h => {
         if (h.flags & 1) throw bad('is encrypted');
         if (h.size === 0xffffffff || h.packed === 0xffffffff) throw bad('is a zip64 archive');
@@ -1916,7 +1953,9 @@ export const unzipTarget = async (zip, cwd) => {
         throw inputError('bad-input', `not found: ${zip}.\nCheck the path and re-run.`);
     });
     const entries = unzipEntries(buf, zip);
-    const name = path.basename(zip).replace(/\.zip$/i, '') || 'site';
+    // `...zip` or `..zip` would name `.dou-deploy` itself or `unzipped/`, and the rm below would delete the receipts.
+    const base = path.basename(zip).replace(/\.zip$/i, '');
+    const name = /^\.*$/.test(base) || /[\\/]/.test(base) ? 'site' : base;
     const root = path.join(cwd, '.dou-deploy', 'unzipped', name);
     await fs.rm(root, { recursive: true, force: true });
     await Promise.all(
@@ -1979,7 +2018,8 @@ export const main = async (argv, env) => {
             check: async () => {
                 const res = await checkInstaller(ctx, config.endpoint, args.project);
                 if (res.missing.length) throw toolsMissing(res.missing);
-                return res;
+                // The printed result stays `{ missing }` as before; deployId is for `up` only (SPEC § 11 경로 기준).
+                return { missing: res.missing };
             },
             static: () =>
                 staticDeploy(ctx, {

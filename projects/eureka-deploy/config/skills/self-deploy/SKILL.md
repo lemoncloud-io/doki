@@ -1,7 +1,7 @@
 ---
 name: self-deploy
 description: 사용자의 AWS 계정(두유 클라우드)에 설치된 배포 API로 HTML 파일 하나나 프런트 프로젝트를 배포하고 주소를 준다. 사용자가 "셀프배포 해줘", "두유 클라우드에 올려줘", "내가 만든 거(아티팩트 · 화면) 배포해줘"처럼 만든 것을 올려 달라고 할 때 쓴다.
-origin: lemoncloud-io/knowledge@8d1368af:projects/eureka-deploy/skills/self-deploy/SKILL.md
+origin: lemoncloud-io/knowledge@7d1eb735:projects/eureka-deploy/skills/self-deploy/SKILL.md
 ---
 
 # HTML 배포
@@ -33,7 +33,7 @@ node <스킬 폴더>/scripts/self-deploy.mjs up <폴더> --project <이름>
 
 - 문장에 `Stop and tell the user:`가 있으면 아무것도 고치지 않고 아무것도 돌리지 않는다. 명령이 낸 문장을 사용자에게 그대로 전하고 멈춘다.
 - 프로젝트 이름을 요구하거나(`project-required`) 명령이 `already exists at`을 낸 경우(`name-taken`)는 아래 줄을 따르지 않고 2번을 따른다.
-- 명령이 `failed: input absolute-paths`로 끝나면 빌드한 파일이 사이트 맨 위를 가리킨다. 프로젝트의 빌드 설정에서 기준 경로를 `./`로 바꾼다(Vite `base`, Create React App `homepage`, Next.js `basePath` · `assetPrefix` 등). 바꾸기 전에 어느 파일의 무엇을 바꿀지 사용자에게 보이고 확인받는다. 사용자가 처음부터 고쳐도 된다고 했으면 묻지 않는다. 바꾼 뒤 `Re-run with:` 뒤의 줄을 한 번 돌린다.
+- 명령이 `failed: input absolute-paths` 또는 `failed: input static-export-off`로 끝나면 문장이 말한 빌드 설정을 바꾼다(기준 경로 `./`: Vite `base`, Create React App `homepage` 등. Next.js는 `output: 'export'`와, 문장이 준 사이트 폴더 경로를 `basePath`로). 바꾸기 전에 어느 파일의 무엇을 바꿀지 사용자에게 보이고 확인받는다. 사용자가 처음부터 고쳐도 된다고 했으면 묻지 않는다. 서버 기능이 필요한 앱이라 바꿀 수 없으면 그렇게 알리고 멈춘다. 바꾼 뒤 `Re-run with:` 뒤의 줄을 한 번 돌린다.
 - 그 밖의 경우, 문장 안에 `node`로 시작하는 명령이 있으면 그 명령을 그대로 돌린다. 그 명령이 `login`이면 돌리기 전에 사용자에게 "브라우저에서 로그인해 주세요"라고 말한다. 로그인이 끝나면 처음 명령을 다시 돌린다.
 - 그 명령에 `<…>` 자리가 있으면 그 값을 사용자에게 묻고 채운 뒤에 돌린다.
 - 다시 돌리는 것은 한 번까지다. 또 같은 이유로 실패하면 멈추고 명령이 낸 문장을 사용자에게 그대로 전한다.
