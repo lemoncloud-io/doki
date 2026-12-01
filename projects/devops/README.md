@@ -30,6 +30,8 @@ next_action: "실제 개발 요청 1건으로 이 진입 순서를 밟아 보고
 
    로컬 작업은 이 볼트의 일반 규칙대로 하고, 결과물은 해당 프로젝트 폴더에 둔다. 아래 2번부터는 서버리스 작업의 순서다.
 
+   만든 화면 · HTML · 아티팩트를 **두유 클라우드(내 AWS 계정)에 올려 달라**는 요청이면 2번으로 가지 않고 [eureka-deploy](../eureka-deploy/README.md)를 따른다.
+
 2. **표준 구조를 쓴다** — [aws-serverless](../aws-serverless/README.md)
 
    ```
@@ -67,4 +69,5 @@ next_action: "실제 개발 요청 1건으로 이 진입 순서를 밟아 보고
 ## Related
 
 - [aws-serverless](../aws-serverless/README.md) — 서버리스 파이프라인 레퍼런스 (안내서·정책·검증·SAM·스킬)
+- [eureka-deploy](../eureka-deploy/README.md) — 두유 클라우드에 올리기 (셀프 배포 스킬)
 - [서버리스 데이터 파이프라인](../../wiki/serverless-data-pipeline.md) — 구조·서비스 개념 설명 (wiki)
