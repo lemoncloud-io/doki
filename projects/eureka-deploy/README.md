@@ -4,7 +4,7 @@ status: active
 goal: "내가 만든 화면 · 아티팩트를 \"두유 클라우드에 올려줘\" 한 마디로 내 AWS 계정에 올리고 주소를 받는다"
 due:
 milestones: []
-next_action: "컨테이너에서 사람 시연 — aws login 뒤 에이전트에게 \"두유 클라우드에 내꺼 올려줘\""
+next_action: "서버 코드(API · 람다) 배포 지원 — 지금은 정적 사이트만 올린다"
 ---
 
 # eureka-deploy — 두유 클라우드에 올리기
@@ -24,6 +24,7 @@ next_action: "컨테이너에서 사람 시연 — aws login 뒤 에이전트에
 | HTML 파일 하나(아티팩트 포함) | 스킬 `self-deploy` | 정적 주소 |
 | 빌드형 프런트 프로젝트(`package.json`의 `build`) | 스킬 `self-deploy`. 명령이 스스로 빌드한다 | 정적 주소 |
 | 빌드만 남은 폴더(`dist` · `build` · `out`) | 스킬 `self-deploy` | 정적 주소 |
+| Next.js 프로젝트 | 스킬 `self-deploy`. `next.config`에 `output: 'export'`가 있어야 한다. 없으면 명령이 멈추고 바꿀 설정을 알려 준다 | 정적 주소 |
 | 서버 코드(API · 람다) | 아직 없다 | 사용자에게 아직 안 된다고 알린다 |
 
 ## 에이전트가 할 순서

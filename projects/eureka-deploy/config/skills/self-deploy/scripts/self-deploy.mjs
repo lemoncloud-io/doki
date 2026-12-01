@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// self-deploy — one-file deploy command for the self-deploy harness (SPEC.md). Node built-ins only.
+// self-deploy — one-file deploy command for the self-deploy harness. Node built-ins only.
 import { createHash, createHmac } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
@@ -23,7 +23,7 @@ const isMain = (() => {
 
 /**
  * Double-quotes a path that has a space, so a printed command line can be pasted as is.
- * ponytail: quotes only for whitespace; a path with `"`, `$` or a backtick is not escaped.
+ * Limit: quotes only for whitespace; a path with `"`, `$` or a backtick is not escaped.
  * @param {string} p
  * @returns {string}
  */
@@ -35,12 +35,12 @@ const INVOKE = `node ${shellArg(isMain ? process.argv[1] : fileURLToPath(import.
 /** Lead-in of a next-step line that says: run nothing, change nothing, give the user this message (SKILL § 4). */
 const STOP = 'Stop and tell the user:';
 
-/** A planned stop: exit `code` and the stderr line `failed: <stage> <reason>` (SPEC § 3.6). */
+/** A planned stop: exit `code` and the stderr line `failed: <stage> <reason>`. */
 export class ExitError extends Error {
     /**
-     * @param {1|2|3} code exit code (SPEC § 1)
+     * @param {1|2|3} code exit code
      * @param {string} stage `input` · `doctor` · `find` · `check` · `static`
-     * @param {string} reason fixed reason code from SPEC § 3.6
+     * @param {string} reason fixed reason code
      * @param {string} message what is wrong and what to do next
      */
     constructor(code, stage, reason, message) {
@@ -91,13 +91,13 @@ export const parseArgs = argv => {
     })();
     const [command, target, ...extra] = parsed.positionals;
     const { project, region, resume, replace, dist } = parsed.values;
-    // `stageGiven` lets an earlier deploy's stage win over the default (follow-up 2).
+    // `stageGiven` lets an earlier deploy's stage win over the default.
     const stageGiven = parsed.values.stage !== undefined;
     const stage = parsed.values.stage ?? 'prod';
     if (!COMMANDS.includes(command))
         throw inputError('bad-input', `unknown command "${command ?? ''}".\nUse one of: ${COMMANDS.join(', ')}`);
     if (extra.length) throw inputError('bad-input', `too many arguments: ${extra.join(' ')}.\nPass one target only.`);
-    // No suggested stage: picking one is the user's call (I3).
+    // No suggested stage: picking one is the user's call.
     if (!STAGES.includes(stage))
         throw inputError('bad-input', `--stage must be dev or prod, got "${stage}".\n${STOP} the requested stage "${stage}" is not one this deploy knows, so nothing was deployed.`);
     if (!REGION_RE.test(region)) throw inputError('bad-input', `--region "${region}" is not an AWS region.\nRe-run with --region ap-northeast-2.`);
@@ -108,7 +108,7 @@ export const parseArgs = argv => {
 // ---------------------------------------------------------------- names
 
 /**
- * Project name per SPEC § 4.1: lowercase, other characters to `-`, `-api` suffix when `api`.
+ * Project name: lowercase, other characters to `-`, `-api` suffix when `api`.
  * @param {string} raw package name, folder name or user input
  * @param {{ api: boolean }} opts `api: false` for stage ① (skips the `-api` step)
  * @returns {string}
@@ -116,7 +116,7 @@ export const parseArgs = argv => {
 export const projectName = (raw, { api }) => {
     const base = String(raw).toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const name = api && !base.endsWith('-api') ? `${base}-api` : base;
-    // The name without `-api` is the first part of the site folder, the deployId: 2 to 39 characters (CDN.md § 5.1).
+    // The name without `-api` is the first part of the site folder, the deployId: 2 to 39 characters.
     const id = name.replace(/-api$/, '');
     if (id.length < 2) throw inputError('bad-project', `project name "${name}" needs at least two characters before any -api ending.\nChoose a longer --project name.`);
     if (id.length > 39) throw inputError('bad-project', `project name "${name}" is longer than 39 characters before any -api ending.\nChoose a shorter --project name.`);
@@ -127,7 +127,7 @@ export const projectName = (raw, { api }) => {
 };
 
 /**
- * Folder of one project, stage and region on the shared site (CDN.md § 5.1), with no leading or trailing `/`.
+ * Folder of one project, stage and region on the shared site, with no leading or trailing `/`.
  * @param {string} deployId `resolve-names` output `deployId` (not the round id from `begin`)
  * @param {string} stage
  * @param {string} region
@@ -143,7 +143,7 @@ const MIN_AWS_CLI = [2, 32, 0];
 const AWS_INSTALL = 'With Homebrew: brew install awscli. Otherwise: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html';
 
 /**
- * First `aws` on PATH whose version is MIN_AWS_CLI or later. An older one earlier on PATH is skipped, not used (SPEC § 2.1).
+ * First `aws` on PATH whose version is MIN_AWS_CLI or later. An older one earlier on PATH is skipped, not used.
  * @param {NodeJS.ProcessEnv} env
  * @returns {Promise<{ bin?: string, version?: string, seen: { bin: string, version?: string }[] }>} `seen` lists the older ones
  */
@@ -174,7 +174,7 @@ const awsMissing = (seen, stage) => {
 const LOGIN_LINE = `Run: ${INVOKE} login, then re-run this command.`;
 
 /**
- * Credentials in SPEC § 2.6 order: env keys first, else profile `dou-deploy` through the AWS CLI.
+ * Credentials in this order: env keys first, else profile `dou-deploy` through the AWS CLI.
  * @param {NodeJS.ProcessEnv} env
  * @returns {Promise<{ source: 'env'|'profile', accessKeyId: string, secretAccessKey: string, sessionToken?: string }>}
  */
@@ -268,10 +268,10 @@ export const signRequest = ({ method, url, headers = {}, body, service, region, 
 // ---------------------------------------------------------------- context
 
 const DEFAULT_TIMEOUT_MS = 35000;
-// How long one run waits for the folder address to serve the upload, and the gap between its GETs (CDN.md § 5.4).
+// How long one run waits for the folder address to serve the upload, and the gap between its GETs.
 export const DEFAULT_WAIT_MS = 60000;
 const DEFAULT_POLL_MS = 1000;
-// Total time of one invocation from process start, so it ends (resumably) inside an agent's 120 s tool limit (I2).
+// Total time of one invocation from process start, so it ends (resumably) inside an agent's 120 s tool limit.
 export const DEFAULT_BUDGET_MS = 100000;
 // The wait for the address stops when less than this is left: the reserve for `end`.
 export const END_RESERVE_MS = 5000;
@@ -292,7 +292,7 @@ const timeLeft = ctx => (ctx.deadline ?? Infinity) - Date.now();
 const requestMs = (ctx, reserveMs = 0) => Math.max(1, Math.floor(Math.min(ctx.timeoutMs, timeLeft(ctx) - reserveMs)));
 
 /**
- * Settings folder: `SELF_DEPLOY_HOME`, else `~/.dou-deploy` (SPEC § 2.4).
+ * Settings folder: `SELF_DEPLOY_HOME`, else `~/.dou-deploy`.
  * @param {NodeJS.ProcessEnv} env
  * @returns {string}
  */
@@ -305,7 +305,7 @@ const homeDir = env => env.SELF_DEPLOY_HOME || path.join(os.homedir(), '.dou-dep
  */
 
 /**
- * Everything a command needs to call AWS or the fake (SPEC § 2.7).
+ * Everything a command needs to call AWS or the fake.
  * @param {NodeJS.ProcessEnv} env
  * @param {{ region: string }} opts
  * @returns {Promise<Ctx>}
@@ -317,18 +317,18 @@ export const makeContext = async (env, { region }) => ({
     home: homeDir(env),
     fetch: globalThis.fetch,
     timeoutMs: Number(env.SELF_DEPLOY_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
-    // ponytail: test and lab knob — the dev machine runs Node 22, doctor's floor is 24 (SPEC § 2.1). Honoured only with the fake.
+    // Limit: test and lab knob — the dev machine runs Node 22, doctor's floor is 24. Honoured only with the fake.
     minNode: env.SELF_DEPLOY_FAKE ? Number(env.SELF_DEPLOY_MIN_NODE) || undefined : undefined,
-    // Test and lab knobs for the wait for the folder address (CDN.md § 5.4), honoured only with the fake.
+    // Test and lab knobs for the wait for the folder address, honoured only with the fake.
     waitMs: (env.SELF_DEPLOY_FAKE && Number(env.SELF_DEPLOY_WAIT_MS)) || DEFAULT_WAIT_MS,
     pollMs: (env.SELF_DEPLOY_FAKE && Number(env.SELF_DEPLOY_POLL_MS)) || DEFAULT_POLL_MS,
-    // Budget counted from process start; SELF_DEPLOY_BUDGET_MS only with the fake (I2).
+    // Budget counted from process start; SELF_DEPLOY_BUDGET_MS only with the fake.
     budgetMs: (env.SELF_DEPLOY_FAKE && Number(env.SELF_DEPLOY_BUDGET_MS)) || DEFAULT_BUDGET_MS,
     deadline: performance.timeOrigin + ((env.SELF_DEPLOY_FAKE && Number(env.SELF_DEPLOY_BUDGET_MS)) || DEFAULT_BUDGET_MS),
 });
 
 /**
- * The URL to call for a service. With `ctx.fake` everything goes to the fake (SPEC § 2.7); this, `endpointFor` and
+ * The URL to call for a service. With `ctx.fake` everything goes to the fake; this, `endpointFor` and
  * `siteUrlFor` are the only fork. `sts` → the full STS URL to POST to. `apigateway` → base URL without a trailing slash
  * (append `/restapis?limit=500`). `cloudfront` → base URL of the global CloudFront API (append `/2020-05-31/…`).
  * @param {Ctx} ctx
@@ -342,7 +342,7 @@ export const hostFor = (ctx, service) => {
 };
 
 /**
- * Public address of a folder on the shared site (CDN.md § 5.1). The fake serves plain http and its domain holds a path.
+ * Public address of a folder on the shared site. The fake serves plain http and its domain holds a path.
  * @param {Ctx} ctx
  * @param {{ domain: string }} site
  * @param {string} folder `<deployId>/<stage>/<region>`
@@ -351,7 +351,7 @@ export const hostFor = (ctx, service) => {
 export const siteUrlFor = (ctx, site, folder) => `${ctx.fake ? 'http' : 'https'}://${site.domain}/${folder}/`;
 
 /**
- * Installer endpoint for an API id and stage (SPEC § 2.4 step 5).
+ * Installer endpoint for an API id and stage.
  * @param {Ctx} ctx
  * @param {string} apiId
  * @param {string} stage
@@ -380,7 +380,7 @@ const readConfig = async env => {
 const INSTALLER_ERROR_RE = /^(\d{3}) [A-Z][A-Z ]*/;
 
 /**
- * Exit 3: the call may or may not have run (SPEC § 2.6).
+ * Exit 3: the call may or may not have run.
  * @param {string} tool
  * @param {string} what
  * @returns {ExitError}
@@ -389,7 +389,7 @@ const unknownOutcome = (tool, what) =>
     new ExitError(3, 'static', 'unknown-outcome', `${tool}: ${what}; the outcome is unknown.\nDo not re-run. Stop and tell the operator; the receipt is under .dou-deploy/.`);
 
 /**
- * Signed `POST <endpoint>/tools/<tool>` (SPEC § 2.6). Returns a tool result, or for a non-2xx answer
+ * Signed `POST <endpoint>/tools/<tool>`. Returns a tool result, or for a non-2xx answer
  * `{ http, error: { from: 'installer'|'gateway', message } }` (no `status`). `message` is the server text: match on it, never print it.
  * Throws `ExitError(3)` on timeout / network failure, a gateway 5xx, or a 2xx that is not a JSON tool result.
  * @param {Ctx} ctx
@@ -443,7 +443,7 @@ export const callTool = async (ctx, endpoint, tool, input, { deployId } = {}) =>
 const passed = res => res.status === 'succeeded' && res.verified === true;
 
 /**
- * A read call before `begin` failed: nothing was written, so it is exit 1 in that call's stage, never 3 (SPEC § 2.6 last row).
+ * A read call before `begin` failed: nothing was written, so it is exit 1 in that call's stage, never 3.
  * @param {string} stage `doctor` · `find` · `check` · `static`
  * @param {string} what the call, e.g. `GET /tools`
  * @param {number} http the answer's status, 0 when there was none
@@ -475,10 +475,10 @@ const TOOL = {
     invalidation: 'aws.cloudfront.create-invalidation@1',
 };
 const OBJECT_KEY = 'index.html';
-// `resolve-names` output `deployId`, the first part of the folder (CDN.md § 5.1 row 1).
+// `resolve-names` output `deployId`, the first part of the folder.
 const DEPLOY_ID_RE = /^[a-z0-9][a-z0-9-]{1,38}$/;
 
-// Every reason whose next step is "tell the user and stop" (SPEC § 3.6) leads with STOP and names no command (I2).
+// Every reason whose next step is "tell the user and stop" leads with STOP and names no command.
 const NEXT = {
     forbidden: `this IAM user may not call the installer.\n${STOP} the AWS user lacks permission to call the deploy installer; the key issuer must grant it.`,
     'no-state-store': `the installer has no deploy state store.\n${STOP} the deploy installer cannot record deploys; the operator must configure its state store.`,
@@ -498,7 +498,7 @@ const NEXT = {
 const fail = (tool, reason) => new ExitError(1, 'static', reason, `${tool}: ${NEXT[reason]}`);
 
 /**
- * Reason code for a failed answer (SPEC § 2.6 table, ruling R-ERR).
+ * Reason code for a failed answer.
  * @param {string} tool
  * @param {{ http: number, status?: string, error?: any }} res
  * @returns {keyof typeof NEXT}
@@ -586,8 +586,8 @@ const fetchSite = (ctx, url, reserveMs = 0) =>
         .catch(() => ({ http: 0 }));
 
 /**
- * Stage ①: one HTML file → its folder on the shared site (CDN.md § 5.1 – § 5.5). Writes the receipt before and after every call.
- * With `artifact` it is the front flow (FRONT.md § 7.3): `file` is the site folder (not read), `sync-archive` unzips the
+ * Stage ①: one HTML file → its folder on the shared site. Writes the receipt before and after every call.
+ * With `artifact` it is the front flow: `file` is the site folder (not read), `sync-archive` unzips the
  * artifact into the folder, `put-object` writes its index.html no-store, and the wait checks index.html and every `refs` file.
  * @param {Ctx} ctx
  * @param {{ endpoint: string, account: string, site: { bucket: string, distributionId: string, domain: string }, file: string, project: string,
@@ -689,9 +689,9 @@ export const staticDeploy = async (ctx, a) => {
     };
 
     /**
-     * Name clash (CDN.md § 5.3): a page answers 200 at the folder and no receipt of this work folder uploaded there —
+     * Name clash: a page answers 200 at the folder and no receipt of this work folder uploaded there —
      * same target, project, stage, region, account and site bucket, with `sync-archive` or `put-object` done (whatever the round's final
-     * status). 403 or 404 is an empty folder. Any other answer, or none, stops: the check could not run (I1).
+     * status). 403 or 404 is an empty folder. Any other answer, or none, stops: the check could not run.
      * Runs before `begin`, so nothing was written by the installer.
      * @param {string} url
      * @returns {Promise<void>}
@@ -752,7 +752,7 @@ export const staticDeploy = async (ctx, a) => {
         const { site } = r;
         const url = siteUrlFor(ctx, site, site.folder);
 
-        // sync-archive and put-object overwrite the same keys: one re-send after an installer 5xx (SPEC § 2.6, FRONT.md § 7.3).
+        // sync-archive and put-object overwrite the same keys: one re-send after an installer 5xx.
         // Each is skipped when the receipt has it done. `keepExtra`: files of an earlier deploy stay (old hashed assets).
         if (artifact && !isDone(TOOL.sync)) {
             const sync = await send(
@@ -778,7 +778,7 @@ export const staticDeploy = async (ctx, a) => {
         }
 
         // The invalidation is always sent and never waited on: this run waits for the folder address to serve the
-        // uploaded bytes (CDN.md § 5.4). The POST is not idempotent: a step the receipt has as accepted (`waiting`) or
+        // uploaded bytes. The POST is not idempotent: a step the receipt has as accepted (`waiting`) or
         // `done` is never sent again.
         /** @returns {any} the invalidation step once its POST was accepted or succeeded */
         const sentStep = () => r.steps.find(s => s.tool === TOOL.invalidation && (s.state === 'waiting' || s.state === 'done'));
@@ -789,12 +789,12 @@ export const staticDeploy = async (ctx, a) => {
             if (!sentStep()) await abort(deployId, fail(TOOL.invalidation, failReason(TOOL.invalidation, started)));
         }
         const inv = sentStep();
-        // What "serves" means: the html file, or index.html and every file it points at (FRONT.md § 7.3 row 7).
+        // What "serves" means: the html file, or index.html and every file it points at.
         const expected = [{ url, sha256: sha256Hex(html) }, ...(artifact?.refs ?? []).map(x => ({ url: `${url}${x.path}`, sha256: x.sha256 }))];
 
         /**
          * End condition: unsigned GETs of the folder address every `pollMs` until the sha256 matches, this run has waited
-         * `waitMs`, or only the `end` reserve of the budget is left (I2). Old bytes or a 403 are "not yet". `waitedMs` on
+         * `waitMs`, or only the `end` reserve of the budget is left. Old bytes or a 403 are "not yet". `waitedMs` on
          * the invalidation step is the time until the address served the upload; it adds up across runs and stops there.
          * @returns {Promise<'serves'|'other'|'no-answer'>} `no-answer`: no GET got an HTTP answer
          */
@@ -866,7 +866,7 @@ export const staticDeploy = async (ctx, a) => {
 
 const MIN_NODE = 24;
 const INSTALLER_NAME_RE = /^(dev|prod)-eureka-deploy-api$/;
-// Stage ① uploads into a folder of the shared site (CDN.md § 5.2); `presign-put` is for stages ② · ③.
+// Stage ① uploads into a folder of the shared site; `presign-put` is for stages ② · ③.
 const STAGE1_TOOLS = [TOOL.names, TOOL.begin, TOOL.end, TOOL.put, TOOL.invalidation];
 
 /**
@@ -898,7 +898,7 @@ const parseJson = text => {
 };
 
 /**
- * Account of the signed-in keys: signed STS `GetCallerIdentity` (SPEC § 2.4 step 1). A 403 is `credentials-rejected`
+ * Account of the signed-in keys: signed STS `GetCallerIdentity`. A 403 is `credentials-rejected`
  * for env keys and `login-required` for the profile; any other failure is `tool-failed`.
  * @param {Ctx} ctx
  * @param {string} [stage] stage named in the failure line
@@ -922,7 +922,7 @@ export const whoami = async (ctx, stage = 'doctor') => {
 };
 
 /**
- * Node floor and a signed STS check (SPEC § 2.1). `makeContext` read the credentials; for the profile it also found a new enough AWS CLI.
+ * Node floor and a signed STS check. `makeContext` read the credentials; for the profile it also found a new enough AWS CLI.
  * @param {Ctx} ctx `ctx.minNode` overrides the Node floor (tests and lab only)
  * @returns {Promise<{ account: string }>}
  */
@@ -938,7 +938,7 @@ const doctor = async ctx => {
     return whoami(ctx, 'doctor');
 };
 
-// ---------------------------------------------------------------- shared site (CDN.md § 5.2)
+// ---------------------------------------------------------------- shared site
 
 // CloudFront is a global service: its API is signed for us-east-1 whatever `--region` says.
 const CLOUDFRONT_REGION = 'us-east-1';
@@ -980,7 +980,7 @@ const cloudfrontRead = async (ctx, pathAndQuery, what, expect) => {
     return res.text;
 };
 
-/** @returns {ExitError} `find no-site`: the account has no shared site (CDN.md § 5.2) */
+/** @returns {ExitError} `find no-site`: the account has no shared site */
 const noSite = () =>
     new ExitError(
         1,
@@ -1039,7 +1039,7 @@ export const findSite = async ctx => {
 };
 
 /**
- * Finds the one `<stage>-eureka-deploy-api` in the account and writes `<ctx.home>/config.json` (0600) (SPEC § 2.4).
+ * Finds the one `<stage>-eureka-deploy-api` in the account and writes `<ctx.home>/config.json` (0600).
  * Then finds the shared site (`findSite`) and saves it as `site`.
  * Ends 1 without touching config.json on another account, no installer or more than one, no shared site or more than one.
  * @param {Ctx} ctx
@@ -1055,7 +1055,7 @@ export const findInstaller = async (ctx, { stage } = {}) => {
     const res = await signedRead(ctx, { method: 'GET', url: `${hostFor(ctx, 'apigateway')}/restapis?limit=500`, service: 'apigateway' });
     const list = parseJson(res.text);
     if (res.http !== 200 || !list) throw readFailed('find', 'GET /restapis', res.http);
-    // `item`, or `_embedded.item` that is an object when there is one api (SPEC § 2.4 step 3).
+    // `item`, or `_embedded.item` that is an object when there is one api.
     const apis = [list.item ?? list._embedded?.item ?? []].flat();
     const found = apis.filter(x => INSTALLER_NAME_RE.test(x?.name ?? '') && (!stage || x.name.startsWith(`${stage}-`)));
     if (!found.length) throw new ExitError(1, 'find', 'no-installer', `this AWS account has no deploy installer (<stage>-eureka-deploy-api).\n${STOP} this AWS account has no deploy installer; the operator must install one.`);
@@ -1081,7 +1081,7 @@ export const findInstaller = async (ctx, { stage } = {}) => {
 };
 
 /**
- * Checks the installer's tool list, then calls the read-only `resolve-names` (SPEC § 2.5).
+ * Checks the installer's tool list, then calls the read-only `resolve-names`.
  * Returns the missing stage ① tools (plus `sync-archive` with `front`) without calling `resolve-names` when any is missing.
  * @param {Ctx} ctx
  * @param {string} endpoint
@@ -1136,7 +1136,7 @@ export const pickHtml = (target, a = {}) => {
     return path.join(target, html[0]);
 };
 
-// ---------------------------------------------------------------- target finding (SPEC § 3.6 대상 찾기)
+// ---------------------------------------------------------------- target finding
 
 const FIND_DEPTH = 4;
 const FIND_SHOW = 5;
@@ -1197,7 +1197,7 @@ const changedFiles = root =>
     );
 
 /**
- * The folder to deploy when `target` has no top-level .html and is not a front project (SPEC § 3.6 대상 찾기).
+ * The folder to deploy when `target` has no top-level .html and is not a front project.
  * One changed candidate, or else exactly one candidate: `found-folder`. Several: `many-folders`. None: `no-html`. Always throws ExitError(2).
  * @param {string} target a folder
  * @param {{ project?: string, stage?: string, region?: string }} a kept in the re-run line
@@ -1221,8 +1221,9 @@ const findTarget = async (target, a) => {
             ...(stage === 'prod' ? [] : [`--stage ${stage}`]),
             ...(region === DEFAULT_REGION ? [] : [`--region ${region}`]),
         ].join(' ');
+    // Never deployed without the user: the pick may be a report or notes folder, and a deploy is public (review F01).
     if (pick)
-        throw inputError('found-folder', `no .html file at the top of ${target}; the folder to deploy is ${pick.rel} (${pick.kind}${pick.changed ? ', new or changed' : ''}).\nRe-run with: ${line(shellArg(pick.rel))}`);
+        throw inputError('found-folder', `no .html file at the top of ${target}; the folder to deploy could be ${pick.rel} (${pick.kind}${pick.changed ? ', new or changed' : ''}).\nShow this folder to the user and ask whether it is the one to deploy. If yes, re-run with: ${line(shellArg(pick.rel))}`);
     if (all.length) {
         const shown = [...fresh, ...all.filter(c => !c.changed)].slice(0, FIND_SHOW).map(c => `  ${c.rel} (${c.kind}${c.changed ? ', new or changed' : ''})`);
         throw inputError('many-folders', `no .html file at the top of ${target}; ${all.length} folders could be deployed:\n${shown.join('\n')}\nAsk the user which one, then re-run with: ${line('<folder>')}`);
@@ -1293,8 +1294,8 @@ const readReceipts = async cwd => {
 
 /**
  * Project and stage of the newest receipt under `<cwd>/.dou-deploy/run-*` that parses, holds a valid name and
- * records the same `target` (C2, follow-up 1). A receipt without `target` or with another one is ignored.
- * ponytail: newest = last folder name in sort order (`run-<UTC stamp>[-n]`); within one second `-10` sorts before `-2`.
+ * records the same `target`. A receipt without `target` or with another one is ignored.
+ * Limit: newest = last folder name in sort order (`run-<UTC stamp>[-n]`); within one second `-10` sorts before `-2`.
  * @param {string} cwd
  * @param {string} target the current target as `targetKey` gives it
  * @returns {Promise<{ project: string, stage?: string }|undefined>}
@@ -1314,7 +1315,7 @@ const earlierDeploy = async (cwd, target) => {
 };
 
 /**
- * The front-end flow of `up`, decided from the target alone (FRONT.md § 7.1): a folder that is a front-end project
+ * The front-end flow of `up`, decided from the target alone: a folder that is a front-end project
  * (built), or any folder with `--dist` (built only when it is a front-end project). A file with `--dist` ends 2.
  * @param {{ target?: string, dist?: string }} a
  * @returns {Promise<{ dir: string, build: boolean }|undefined>} undefined: the single-html flow
@@ -1335,7 +1336,7 @@ const frontOf = async ({ target, dist }) => {
 };
 
 /**
- * `up` input (SPEC § 3.6): the html file or the front-end project, a project name, then the `static` rules; a front
+ * `up` input: the html file or the front-end project, a project name, then the `static` rules; a front
  * folder that will not be built also has its site folder checked (`findSiteDir`). Throws `ExitError(2)`, never calls AWS and never builds.
  * Without `--project` the message names the project of the earlier deploy of the same target when there is one, else a suggestion.
  * @param {{ target?: string, project?: string, stage?: string, stageGiven?: boolean, region?: string, cwd: string, dist?: string }} a
@@ -1349,12 +1350,12 @@ const upInput = async a => {
         .catch(e => (e instanceof ExitError && e.reason === 'no-html' ? findTarget(target, a) : Promise.reject(e)));
     if (!project) {
         const prior = await earlierDeploy(a.cwd, targetKey(a.cwd, target));
-        // The earlier stage keeps the same address unless the user named a stage (follow-up 2).
+        // The earlier stage keeps the same address unless the user named a stage.
         const stage = a.stageGiven || !prior?.stage ? a.stage : prior.stage;
         const dist = distArg(a.dist);
         if (prior)
             throw inputError('project-required', `project name is required; the earlier deploy of this folder used: ${prior.project}.\nRe-run with: ${rerunLine('up', shellArg(target), prior.project, { ...a, stage })}${dist}`);
-        // Suggestion per SPEC § 4.1 without the `-api` step: the folder's name, or the file's folder's name.
+        // Suggestion without the `-api` step: the folder's name, or the file's folder's name.
         const folder = path.basename(file === target ? path.dirname(path.resolve(file)) : path.resolve(target));
         const name = (() => {
             try {
@@ -1374,7 +1375,7 @@ const upInput = async a => {
                     `Set output: 'export' in next.config (and images: { unoptimized: true } if the app uses next/image). An app that needs API routes, server actions or server rendering cannot be deployed as a static site; tell the user so instead.\n` +
                     `Re-run with: ${rerunLine('up', shellArg(target), project, a)}${distArg(a.dist)}`,
             );
-        // No build will run: the site folder is already there to check, before any AWS call (SPEC § 3.6).
+        // No build will run: the site folder is already there to check, before any AWS call.
         if (!front.build) findSiteDir(front.dir, a.dist);
         return { front };
     }
@@ -1391,8 +1392,8 @@ const unexpected = stage =>
     new ExitError(3, stage, 'unknown-outcome', 'unexpected error; the outcome is unknown.\nRead the receipt under .dou-deploy/ before re-running.');
 
 /**
- * `doctor` → `find` → `check` → `static` in one go (SPEC § 3.6). The first stage that fails ends it; no receipt before `static`.
- * A front-end project goes `doctor` → `find` → `check` → build → pack → `site` (FRONT.md § 7.1); the upload budget starts
+ * `doctor` → `find` → `check` → `static` in one go. The first stage that fails ends it; no receipt before `static`.
+ * A front-end project goes `doctor` → `find` → `check` → build → pack → `site`; the upload budget starts
  * again when the build ends.
  * @param {Ctx} ctx
  * @param {{ target: string, project?: string, stage: string, cwd: string, resume?: string, replace?: boolean, dist?: string,
@@ -1418,15 +1419,15 @@ export const up = async (ctx, a) => {
         : undefined;
     const siteDir = findSiteDir(front.dir, a.dist);
     const rerun = `${rerunLine('up', shellArg(a.target), a.project, a)}${distArg(a.dist)}${a.replace ? ' --replace' : ''}`;
-    // The site folder's path (`/<deployId>/<stage>/<region>/`): named in absolute-paths, stripped from HTML links (SPEC § 11 경로 기준).
+    // The site folder's path (`/<deployId>/<stage>/<region>/`): named in absolute-paths, stripped from HTML links.
     const base = deployId && found.site?.domain ? new URL(siteUrlFor(ctx, found.site, folderFor(deployId, a.stage, ctx.region))).pathname : undefined;
     const artifact = await step('site', () => packSite(siteDir, { rerun, base }));
-    // The build has its own limit; the upload gets the whole budget from here (FRONT.md, PLAN-3 task 3).
+    // The build has its own limit; the upload gets the whole budget from here.
     const uploadCtx = build && ctx.budgetMs ? { ...ctx, deadline: Date.now() + ctx.budgetMs } : ctx;
     return step('site', () => staticDeploy(uploadCtx, { ...deploy, file: siteDir, artifact, build, dist: a.dist }));
 };
 
-// ---------------------------------------------------------------- front: build and pack (FRONT.md)
+// ---------------------------------------------------------------- front: build and pack
 
 const MAX_SITE_FILES = 500;
 const MAX_SITE_BYTES = 128_000_000;
@@ -1436,8 +1437,8 @@ const DEFAULT_BUILD_MS = 600_000;
 
 /**
  * Deflated zip of `entries`, sorted by name, UTF-8 names, fixed time (1980-01-01 00:00): same entries, same bytes.
- * Header layout the real installer's adm-zip accepted (task 0): version 20, flag 0x0800, CRC and sizes in the local header.
- * ponytail: no zip64; the limits (500 files, 128 MB) stay far below its 65,535-entry and 4 GB ceilings.
+ * Header layout the real installer's adm-zip accepted: version 20, flag 0x0800, CRC and sizes in the local header.
+ * Limit: no zip64; the limits (500 files, 128 MB) stay far below its 65,535-entry and 4 GB ceilings.
  * @param {{ name: string, bytes: Buffer }[]} entries
  * @returns {Buffer}
  */
@@ -1484,7 +1485,7 @@ export const zipOf = entries => {
     return Buffer.concat([...locals, central, end]);
 };
 
-/** `src` / `href` attribute values in double or single quotes. ponytail: no CSS `url()`, no JS strings. */
+/** `src` / `href` attribute values in double or single quotes. Limit: no CSS `url()`, no JS strings. */
 const ATTR_RE = /(?<![\w-])(src|href)(\s*=\s*)(["'])(.*?)\3/gi;
 
 /**
@@ -1497,8 +1498,8 @@ const linkText = html => html.replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*
 /**
  * Every `src` / `href` value that starts with one `/` made relative to the page: `"/x"` → `"./x"` at the top of the
  * site, `"../x"` one folder down. The site is served under its project folder, so `/x` would reach the top of the
- * shared domain instead (FRONT.md F5; `/assets/` is the case the installer's `embedEnv` already covered).
- * ponytail: html attributes only; absolute paths inside JS bundles or CSS `url()` are not rewritten.
+ * shared domain instead (`/assets/` is the case the installer's `embedEnv` already covered).
+ * Limit: html attributes only; absolute paths inside JS bundles or CSS `url()` are not rewritten.
  * @param {string} html
  * @param {number} [depth] folders between the site top and the page
  * @param {string} [base] the site folder's path (`/<deployId>/<stage>/<region>/`); a link under it loses that part first
@@ -1602,7 +1603,7 @@ const ROOT_REF_RE = /(?:["'`]|url\()\/(?!\/)([^"'`()\s?#]+)/g;
 const ASSET_RE = /\.(svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|css|m?js|json|mp4|webm|mp3|wav|ogg)$/i;
 
 /**
- * Paths in the site's .js · .mjs · .css files that point at the site root and name an asset file of the site (SPEC § 11 경로 기준).
+ * Paths in the site's .js · .mjs · .css files that point at the site root and name an asset file of the site.
  * A root path that is not a site file (a route, an API path) or not an asset type is not counted.
  * @param {{ name: string, bytes: Buffer }[]} entries
  * @returns {{ ref: string, file: string }[]} unique refs, in entry order
@@ -1616,8 +1617,8 @@ export const rootRefs = entries => {
 };
 
 /**
- * The zip of a built site folder, with index.html rewritten (FRONT.md § 5). Stops (exit 2) over the limits, and on a JS · CSS
- * path that points at the site root (SPEC § 11 경로 기준) with `rerun` as the next line.
+ * The zip of a built site folder, with index.html rewritten. Stops (exit 2) over the limits, and on a JS · CSS
+ * path that points at the site root with `rerun` as the next line.
  * @param {string} siteDir
  * @param {{ rerun?: string, base?: string }} [o] the full re-run line for the absolute-paths stop; the site folder's path
  * @returns {Promise<Artifact>}
@@ -1665,7 +1666,7 @@ export const packSite = async (siteDir, { rerun, base } = {}) => {
 
 /**
  * A front-end project: package.json with a `scripts.build` string, and neither settings.yml nor env/settings.yml
- * (the declaration of stages ② · ③ lives at env/settings.yml, SPEC § 1.4).
+ * (the declaration of stages ② · ③ lives at env/settings.yml).
  * @param {string} dir
  * @returns {Promise<boolean>}
  */
@@ -1695,8 +1696,8 @@ const npm = (args, opts) =>
 
 /**
  * A Next.js project (`next` dependency, build script ending in `next build`) whose next.config.{js,mjs,cjs,ts} does not
- * hold `output: 'export'`: its build makes no static site (SPEC § 11 Next.js 정적 내보내기). The config is read as text, never run.
- * ponytail: a config built by a function or spread from another file is missed; the build then ends in no-site-folder.
+ * hold `output: 'export'`: its build makes no static site. The config is read as text, never run.
+ * Limit: a config built by a function or spread from another file is missed; the build then ends in no-site-folder.
  * @param {string} dir
  * @returns {Promise<boolean>}
  */
@@ -1710,7 +1711,7 @@ export const nextExportOff = async dir => {
 };
 
 /**
- * Build arguments that make the bundle's paths relative (SPEC § 11 경로 기준): `-- --base ./` for a Vite project whose
+ * Build arguments that make the bundle's paths relative: `-- --base ./` for a Vite project whose
  * build script ends in `vite build` (npm appends `--` arguments to the end of the script). Others: none.
  * @param {{ dependencies?: object, devDependencies?: object, scripts?: { build?: string } }} pkg
  * @returns {string[]}
@@ -1724,7 +1725,7 @@ export const baseArgs = pkg => {
 /**
  * Installs (when there are dependencies) and runs `npm run build` in `dir`, with no `AWS_` variable in the child's env.
  * On failure the last 20 output lines go to stderr as they are.
- * ponytail: the time limit kills npm only; a grandchild that ignores npm's forwarded signal may outlive it.
+ * Limit: the time limit kills npm only; a grandchild that ignores npm's forwarded signal may outlive it.
  * @param {string} dir
  * @param {{ env: NodeJS.ProcessEnv, limitMs: number }} opts
  * @returns {Promise<{ command: string, ms: number }>}
@@ -1811,7 +1812,7 @@ const siteInput = async args => {
 };
 
 /**
- * Static input rules (SPEC § 3.1). Throws `ExitError(2)` before any AWS call.
+ * Static input rules. Throws `ExitError(2)` before any AWS call.
  * @param {{ target?: string, project?: string, stage?: string, region?: string }} args
  * @param {string} [command] command named in a re-run line
  * @param {string} [shown] target named in a re-run line (`up` takes the folder, not the html file)
@@ -1832,7 +1833,7 @@ const checkStaticInput = async (args, command = 'static', shown = args.target) =
 };
 
 /**
- * Signs profile `dou-deploy` in with `aws login` (SPEC § 2.3). Writes the region first so the CLI asks no region question,
+ * Signs profile `dou-deploy` in with `aws login`. Writes the region first so the CLI asks no region question,
  * names the earlier sign-in, and gives `aws login` no stdin: a question (another user's session) ends it instead of hanging.
  * @param {{ region: string }} args
  * @param {NodeJS.ProcessEnv} env
@@ -1848,7 +1849,7 @@ const loginCommand = async (args, env) => {
     const before = await get('login_session');
     if (before) process.stderr.write(`profile ${PROFILE} was last signed in as ${before}.\n`);
     process.stderr.write('aws login opens a browser: sign in there.\n');
-    // ponytail: no timeout of our own; aws login ends when the browser sign-in ends or fails.
+    // Limit: no timeout of our own; aws login ends when the browser sign-in ends or fails.
     const out = await new Promise(resolve => {
         const child = spawn(aws.bin, ['login', '--profile', PROFILE, '--region', region], { env, stdio: ['ignore', 'pipe', 'pipe'] });
         const chunks = [];
@@ -1881,7 +1882,7 @@ const MAX_UNZIP_BYTES = 512_000_000;
  * The regular files of a zip as `{ name, bytes }`: stored or deflated entries, `/`-separated names. Folders, symlinks
  * and macOS `__MACOSX/` copies are skipped. Ends 2 `bad-input` for an encrypted or zip64 archive, a name that leaves the
  * archive (`..`, a leading `/`, a drive letter) and over 20,000 files or 512,000,000 unpacked bytes.
- * ponytail: no zip64, no encryption, names read as UTF-8.
+ * Limit: no zip64, no encryption, names read as UTF-8.
  * @param {Buffer} buf
  * @param {string} shown the zip as the user named it
  * @returns {{ name: string, bytes: Buffer }[]}
@@ -1979,7 +1980,7 @@ export const main = async (argv, env) => {
     const at = { stage: 'input' };
     try {
         const args = parseArgs(argv);
-        // ponytail: `config` (stages ② · ③) is a later task.
+        // Limit: `config` (stages ② · ③) is a later task.
         if (args.command === 'config') throw new ExitError(1, 'config', 'not-implemented', 'config is not implemented yet.\nUse a newer self-deploy.');
         if (args.command === 'login') {
             at.stage = 'login';
@@ -1991,7 +1992,7 @@ export const main = async (argv, env) => {
             process.stdout.write(`${JSON.stringify(await buildCommand(args, env))}\n`);
             return 0;
         }
-        // Input first: a wrong input ends 2 before credentials are read or AWS is called (SPEC § 3.6).
+        // Input first: a wrong input ends 2 before credentials are read or AWS is called.
         if (args.command === 'static') await checkStaticInput(args);
         const artifact = args.command === 'site' ? await siteInput(args) : undefined;
         if (args.command === 'up' && /\.zip$/i.test(args.target ?? '')) {
@@ -2018,7 +2019,7 @@ export const main = async (argv, env) => {
             check: async () => {
                 const res = await checkInstaller(ctx, config.endpoint, args.project);
                 if (res.missing.length) throw toolsMissing(res.missing);
-                // The printed result stays `{ missing }` as before; deployId is for `up` only (SPEC § 11 경로 기준).
+                // The printed result stays `{ missing }` as before; deployId is for `up` only.
                 return { missing: res.missing };
             },
             static: () =>

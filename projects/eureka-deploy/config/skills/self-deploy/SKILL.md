@@ -1,7 +1,7 @@
 ---
 name: self-deploy
 description: 사용자의 AWS 계정(두유 클라우드)에 설치된 배포 API로 HTML 파일 하나나 프런트 프로젝트를 배포하고 주소를 준다. 사용자가 "셀프배포 해줘", "두유 클라우드에 올려줘", "내가 만든 거(아티팩트 · 화면) 배포해줘"처럼 만든 것을 올려 달라고 할 때 쓴다.
-origin: lemoncloud-io/knowledge@7d1eb735:projects/eureka-deploy/skills/self-deploy/SKILL.md
+origin: lemoncloud-io/knowledge@0b3f3019:projects/eureka-deploy/skills/self-deploy/SKILL.md
 ---
 
 # HTML 배포
@@ -14,7 +14,7 @@ origin: lemoncloud-io/knowledge@7d1eb735:projects/eureka-deploy/skills/self-depl
 node <스킬 폴더>/scripts/self-deploy.mjs up <폴더> --project <이름>
 ```
 
-`<스킬 폴더>`는 이 `SKILL.md`가 있는 폴더다. `<폴더>`는 사용자가 배포해 달라고 한 폴더다. zip 파일을 주었으면 그 zip 파일이다. 말하지 않았으면 지금 폴더(`.`)다. "내꺼" · "이거"처럼 가리키기만 했어도 지금 폴더로 돌린다. 지금 폴더에 올릴 것이 없으면 명령이 아래 폴더에서 찾아 다시 돌릴 줄을 낸다. 그 안의 `dist` · `build` · `src` 같은 하위 폴더를 고르지 않는다. 빌드가 필요한 프로젝트는 명령이 스스로 빌드한다. 사용자가 dev(개발)로 올려 달라고 했으면 명령 끝에 `--stage dev`를 붙인다. 말하지 않았으면 붙이지 않는다. 사용자가 배포 준비만 해 달라고 했으면 `up` 줄 대신 `node <스킬 폴더>/scripts/self-deploy.mjs doctor`를 돌리고, 0으로 끝나면 준비됐다고 알린다.
+`<스킬 폴더>`는 이 `SKILL.md`가 있는 폴더다. `<폴더>`는 사용자가 배포해 달라고 한 폴더다. zip 파일을 주었으면 그 zip 파일이다. 말하지 않았으면 지금 폴더(`.`)다. "내꺼" · "이거"처럼 가리키기만 했어도 지금 폴더로 돌린다. 지금 폴더에 올릴 것이 없으면 명령이 아래 폴더에서 찾아 다시 돌릴 줄을 낸다. 그 폴더는 사용자에게 보이고 맞는지 확인받은 뒤 돌린다. 사용자가 올릴 폴더나 파일을 이미 말했으면 묻지 않는다. 그 안의 `dist` · `build` · `src` 같은 하위 폴더를 고르지 않는다. 빌드가 필요한 프로젝트는 명령이 스스로 빌드한다. 사용자가 dev(개발)로 올려 달라고 했으면 명령 끝에 `--stage dev`를 붙인다. 말하지 않았으면 붙이지 않는다. 사용자가 배포 준비만 해 달라고 했으면 `up` 줄 대신 `node <스킬 폴더>/scripts/self-deploy.mjs doctor`를 돌리고, 0으로 끝나면 준비됐다고 알린다.
 
 ## 2. 프로젝트 이름
 
