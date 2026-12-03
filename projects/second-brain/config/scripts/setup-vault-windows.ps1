@@ -260,11 +260,31 @@ if ($canPrompt -and -not (Test-Path (Join-Path $TargetDir ".git")) -and (Test-Te
 
 if (Test-Path (Join-Path $TargetDir ".git")) {
     Say "vault가 이미 있습니다: $TargetDir (clone 생략)"
-    # 개발자 모드 없이 clone하면 체크아웃이 중간에 끊겨 HEAD 대비 삭제가 인덱스에 남는다(실기기 확인, 2026-12-03).
-    # 지우는 복구는 사용자 변경까지 지울 수 있으므로 직접 하지 않고 멈춘다.
+    # 개발자 모드 없이 clone하면 체크아웃이 중간에 끊겨 HEAD의 파일이 인덱스에서는 삭제로 남고 디스크에는 그대로 있다
+    # (실기기 확인, 2026-12-03: staged 삭제 812건, VAULT_RULES.md 포함·디스크에 있음). 사용자의 git rm은 디스크에서도
+    # 지우므로 "VAULT_RULES.md가 인덱스에서만 삭제됨"을 끊긴 체크아웃의 표지로 쓴다. 복구는 변경을 지울 수 있어 직접 하지 않는다.
     $stagedDeletes = @(Invoke-Native { git -C $TargetDir diff --cached --diff-filter=D --name-only HEAD 2>$null })
-    if ($stagedDeletes.Count -gt 0) {
-        Fail "체크아웃이 끝나지 않았습니다 — 인덱스에 삭제 $($stagedDeletes.Count)건이 남아 있습니다 (예: $($stagedDeletes[0])).`n개발자 모드를 켠 뒤, 방금 clone한 폴더라면 아래로 복구하고 재실행하세요 (고치지 않은 변경은 지워집니다):`n  git -C `"$TargetDir`" restore --staged --worktree --source=HEAD :/"
+    if (($stagedDeletes -contains "VAULT_RULES.md") -and (Test-Path (Join-Path $TargetDir "VAULT_RULES.md"))) {
+        # 끊긴 체크아웃이 만드는 상태는 staged 삭제(D)와, HEAD 내용 그대로 디스크에 쓰였지만 인덱스에 없는 파일(??)뿐이다.
+        # 그 밖의 줄, 그리고 HEAD와 내용이 다른 ?? 파일은 사용자 변경이다(복구가 덮어쓴다). HEAD에 없는 새 파일은 복구가 건드리지 않는다.
+        $status = @(Invoke-Native { git -c core.quotepath=false -C $TargetDir status --porcelain --untracked-files=all 2>$null })
+        $headBlobs = @{}
+        Invoke-Native { git -c core.quotepath=false -C $TargetDir ls-tree -r HEAD 2>$null } | ForEach-Object {
+            $meta, $path = $_ -split "`t", 2; $headBlobs[$path] = ($meta -split ' ')[2]
+        }
+        # -like는 ?를 와일드카드로 읽어 "D  " 줄까지 잡는다 — 접두어는 StartsWith로 비교한다.
+        $untrackedInHead = @($status | Where-Object { $_.StartsWith('?? ') } | ForEach-Object { $_.Substring(3) } |
+            Where-Object { $headBlobs.ContainsKey($_) -and (Test-Path -LiteralPath (Join-Path $TargetDir $_) -PathType Leaf) })
+        $diskBlobs = @(if ($untrackedInHead.Count) { Invoke-Native { $untrackedInHead | git -C $TargetDir hash-object --stdin-paths 2>$null } })
+        $editedFiles = @(for ($i = 0; $i -lt $untrackedInHead.Count; $i++) {
+            if ($diskBlobs[$i] -ne $headBlobs[$untrackedInHead[$i]]) { "?? $($untrackedInHead[$i]) (HEAD와 내용 다름)" }
+        })
+        $otherChanges = @($status | Where-Object { $_ -notmatch '^(D  |\?\? )' }) + $editedFiles
+        $restore = "git -C `"$TargetDir`" restore --staged --worktree --source=HEAD :/"
+        if ($otherChanges.Count -eq 0) {
+            Fail "체크아웃이 끝나지 않은 폴더로 보입니다 — 인덱스에서만 삭제된 파일 $($stagedDeletes.Count)건, 그 밖의 변경 없음.`n개발자 모드를 켠 뒤 아래로 복구하고 재실행하세요 (되돌릴 사용자 변경이 없습니다):`n  $restore"
+        }
+        Fail "체크아웃이 끝나지 않은 폴더로 보이지만 커밋하지 않은 변경 $($otherChanges.Count)건이 함께 있습니다 (예: $($otherChanges[0])).`n아래 복구는 이 변경도 되돌립니다. 변경을 확인하고 필요하면 따로 보관한 뒤 실행하세요:`n  $restore"
     }
 } elseif ((Test-Path $TargetDir) -and (Get-ChildItem $TargetDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
     Fail "$TargetDir 폴더가 이미 있고 비어있지 않은데 git repo가 아닙니다. 폴더를 비우거나 -TargetDir로 다른 경로를 지정해 재실행하세요."
