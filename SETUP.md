@@ -18,6 +18,7 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
   설치를 시도하지 말고 "Claude 데스크톱 앱 → Code 탭 → 로컬 세션에서 같은 문장을 다시 입력해 주세요"라고 안내하고 멈춘다.
 - 사용자는 개발자가 아니라고 가정한다. 명령어 출력을 그대로 보여주지 말고 지금 무엇을 하는지 한 줄로 알린다.
   사용자가 손으로 할 일은 이 문서가 그렇게 적은 단계(Homebrew 설치·GitHub 승인·Windows 개발자 모드)뿐이다.
+  Windows 개발자 모드는 실패를 기다리지 말고 2단계에서 먼저 확인한다.
 - 각 단계는 **실행 → 확인 → 실패 시** 순서다. 확인이 통과해야 다음 단계로 간다. 실패하면 그 단계의 "실패 시"를 따르고,
   거기에 없는 실패는 에러 문구 한 줄을 사용자에게 보여주고 멈춘다.
 - 기존 폴더·파일을 지우거나 덮어쓰지 않는다. 설치 위치에 폴더가 이미 있으면 7단계 설치 스크립트가 판단한다.
@@ -64,6 +65,27 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
 
     답을 받으면 2단계를 다시 실행한다. `git`도 이 설치가 함께 깐다(Xcode Command Line Tools).
   - **Windows에 winget이 없음** — Microsoft Store에서 "앱 설치 관리자(App Installer)"를 설치해 달라고 안내하고 기다린다.
+
+### Windows만 — 개발자 모드 먼저 확인
+
+위키 repo는 `.claude/skills`를 심링크로 추적한다. Windows는 개발자 모드가 꺼져 있으면 일반 사용자 권한으로 심링크를
+만들지 못해 7단계 clone이 체크아웃 도중에 실패한다. 도구를 설치하기 전에 여기서 확인한다.
+
+- **실행**: git과 같은 경로로 심링크를 만들어 본다.
+  ```powershell
+  $p = Join-Path $env:TEMP ("doki-link-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory "$p-t" | Out-Null
+  cmd /c "mklink /D `"$p`" `"$p-t`"" 2>&1 | Out-Null; $ok = Test-Path $p
+  if ($ok) { cmd /c "rmdir `"$p`"" | Out-Null }; Remove-Item "$p-t" -Force; "symlink=$ok"
+  ```
+  `New-Item -ItemType SymbolicLink`로 확인하지 않는다. Windows PowerShell 5.1의 이 명령은 개발자 모드와 상관없이
+  관리자 권한을 요구해서, 개발자 모드가 켜져 있어도 실패한다.
+- **확인**: `symlink=True`.
+- **실패 시**: 사용자에게 이렇게 안내하고 켰다고 답할 때까지 기다린다. 답을 받으면 위 실행으로 다시 확인한다.
+  > Windows **설정**을 열고 **시스템 → 개발자용**(검색창에 "개발자용")에서 **개발자 모드**를 켜 주세요.
+  > 확인 창이 나오면 **예**를 누르세요. 다 켰으면 "켰어"라고 알려 주세요.
+
+  켜면 재부팅이나 다시 로그인 없이 새로 실행하는 명령부터 적용된다. 회사 정책으로 토글이 잠겨 있으면 IT 담당자에게
+  개발자 모드를 요청해 달라고 안내하고 멈춘다.
 
 ## 3단계 — GitHub CLI 설치
 
@@ -145,6 +167,11 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
     다른 위치를 원하면 `--target`(Windows `-TargetDir`)으로 다시 실행한다.
   - `다른 repo(…)의 checkout입니다` → 그 폴더는 6단계에서 고른 repo가 아닌 다른 위키다. 건드리지 말고 사용자에게
     다른 설치 위치를 물어 `--target`(Windows `-TargetDir`)으로 다시 실행한다.
+  - (Windows) `심링크 생성 권한이 없습니다` → 2단계 "Windows만 — 개발자 모드 먼저 확인"으로 돌아가 켠 뒤 다시 실행한다.
+  - (Windows) `체크아웃이 끝나지 않았습니다` → 개발자 모드가 꺼진 채 clone했던 폴더다. 2단계 개발자 모드 확인을 통과한 뒤,
+    **이번 설치가 방금 clone한 폴더일 때만** `git -C "$VAULT" restore --staged --worktree --source=HEAD :/`를 실행하고 같은 명령을
+    다시 실행한다. git이 안내하는 `git restore --source=HEAD :/`는 인덱스에 남은 삭제를 되돌리지 못해 상태가 그대로다.
+    예전부터 쓰던 위키라면 이 명령이 고치지 않은 변경을 지우므로 실행하지 말고 사용자에게 상황을 알리고 멈춘다.
   - (Windows) `심링크 … 텍스트 파일로 체크아웃됐습니다` 경고 → 사용자에게 **설정 → 시스템 → 개발자용 → 개발자 모드 켜기**를
     부탁한 뒤 `git -C "$VAULT" checkout -- .`을 실행한다.
 

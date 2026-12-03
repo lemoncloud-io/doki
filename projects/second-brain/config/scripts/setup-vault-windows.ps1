@@ -260,17 +260,27 @@ if ($canPrompt -and -not (Test-Path (Join-Path $TargetDir ".git")) -and (Test-Te
 
 if (Test-Path (Join-Path $TargetDir ".git")) {
     Say "vault가 이미 있습니다: $TargetDir (clone 생략)"
+    # 개발자 모드 없이 clone하면 체크아웃이 중간에 끊겨 HEAD 대비 삭제가 인덱스에 남는다(실기기 확인, 2026-12-03).
+    # 지우는 복구는 사용자 변경까지 지울 수 있으므로 직접 하지 않고 멈춘다.
+    $stagedDeletes = @(Invoke-Native { git -C $TargetDir diff --cached --diff-filter=D --name-only HEAD 2>$null })
+    if ($stagedDeletes.Count -gt 0) {
+        Fail "체크아웃이 끝나지 않았습니다 — 인덱스에 삭제 $($stagedDeletes.Count)건이 남아 있습니다 (예: $($stagedDeletes[0])).`n개발자 모드를 켠 뒤, 방금 clone한 폴더라면 아래로 복구하고 재실행하세요 (고치지 않은 변경은 지워집니다):`n  git -C `"$TargetDir`" restore --staged --worktree --source=HEAD :/"
+    }
 } elseif ((Test-Path $TargetDir) -and (Get-ChildItem $TargetDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
     Fail "$TargetDir 폴더가 이미 있고 비어있지 않은데 git repo가 아닙니다. 폴더를 비우거나 -TargetDir로 다른 경로를 지정해 재실행하세요."
 } else {
     if (-not (Test-SymlinkPrivilege)) {
-        Warn "심링크 생성 권한이 없습니다 — clone이 체크아웃 단계에서 실패할 수 있습니다.`n지금 중단(Ctrl+C)하고 Windows 설정 → 개인 정보 및 보안 → 개발자용 → 개발자 모드를 켠 뒤`n이 스크립트를 다시 실행하는 것을 권합니다. (또는 PowerShell을 관리자로 실행)"
+        # 비대화형(에이전트) 실행은 경고를 볼 사람이 없다 — clone하면 체크아웃이 끊긴 폴더만 남으므로 clone 전에 멈춘다.
+        if ($NonInteractive) {
+            Fail "심링크 생성 권한이 없습니다 — 개발자 모드가 꺼져 있습니다.`nWindows 설정 → 시스템 → 개발자용 → 개발자 모드를 켠 뒤 재실행하세요. (clone 전이라 정리할 것은 없습니다)"
+        }
+        Warn "심링크 생성 권한이 없습니다 — clone이 체크아웃 단계에서 실패할 수 있습니다.`n지금 중단(Ctrl+C)하고 Windows 설정 → 시스템 → 개발자용 → 개발자 모드를 켠 뒤`n이 스크립트를 다시 실행하는 것을 권합니다. (또는 PowerShell을 관리자로 실행)"
     }
     Say "vault clone 중: $RepoUrl → $TargetDir"
     # core.symlinks=true: .claude/skills 상대 심링크 보존 시도 (검증은 7번 단계)
     Invoke-Native { git clone -c core.symlinks=true $RepoUrl $TargetDir }
     if ($LASTEXITCODE -ne 0) {
-        Fail "clone 실패. 순서대로 확인하세요:`n  1) 심링크 권한 — 개발자 모드가 꺼져 있으면 체크아웃이 실패합니다 (설정 → 개인 정보 및 보안 → 개발자용).`n  2) repo 주소와 팀 repo 초대 수락 여부.`n  3) 로그인 — 'gh auth login'으로 브라우저 로그인 후 재실행."
+        Fail "clone 실패. 순서대로 확인하세요:`n  1) 심링크 권한 — 개발자 모드가 꺼져 있으면 체크아웃이 실패합니다 (설정 → 시스템 → 개발자용).`n  2) repo 주소와 팀 repo 초대 수락 여부.`n  3) 로그인 — 'gh auth login'으로 브라우저 로그인 후 재실행."
     }
 }
 
