@@ -17,7 +17,7 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
 - **셸이 있는 로컬 세션에서만 진행한다.** 0단계 확인이 실패하면(일반 채팅·Cowork처럼 셸이 없거나 샌드박스인 환경)
   설치를 시도하지 말고 "Claude 데스크톱 앱 → Code 탭 → 로컬 세션에서 같은 문장을 다시 입력해 주세요"라고 안내하고 멈춘다.
 - 사용자는 개발자가 아니라고 가정한다. 명령어 출력을 그대로 보여주지 말고 지금 무엇을 하는지 한 줄로 알린다.
-  사용자가 손으로 할 일은 이 문서가 그렇게 적은 단계(Homebrew 설치·GitHub 승인·Windows 개발자 모드)뿐이다.
+  사용자가 손으로 할 일은 이 문서가 그렇게 적은 단계(Homebrew 설치·GitHub 승인·Windows 개발자 모드·Windows 권한 확인 창)뿐이다.
   Windows 개발자 모드는 실패를 기다리지 말고 2단계에서 먼저 확인한다.
 - 각 단계는 **실행 → 확인 → 실패 시** 순서다. 확인이 통과해야 다음 단계로 간다. 실패하면 그 단계의 "실패 시"를 따르고,
   거기에 없는 실패는 에러 문구 한 줄을 사용자에게 보여주고 멈춘다.
@@ -115,6 +115,8 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
 ## 5단계 — 사용자 정보 가져오기
 
 - **실행**: `gh api user --jq '.login, .id, (.name // "")'`
+  · Windows PowerShell: `gh api user --jq '.login, .id, (.name // .login)'` — Windows PowerShell 5.1은 외부 명령 인자 안의
+  `""`를 지워 jq가 `unterminated string literal`로 실패한다.
 - **확인**: 세 줄을 얻는다. 아래 값을 정하고 사용자에게 한 줄로 알린다(바꾸고 싶다고 하면 그 값을 쓴다).
   - `LOGIN` = 첫 줄
   - `NAME` = 셋째 줄, 비었으면 `LOGIN` — 위키 변경 기록에 남는 이름
@@ -151,7 +153,11 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
   curl -fsSL https://raw.githubusercontent.com/lemoncloud-io/doki/master/projects/second-brain/config/scripts/setup-vault-mac.sh -o "${TMPDIR:-/tmp}/setup-vault-mac.sh"
   bash "${TMPDIR:-/tmp}/setup-vault-mac.sh" --non-interactive --repo "$REPO_URL" --name "$NAME" --email "$EMAIL"
   ```
-- **실행** (Windows PowerShell):
+- **실행** (Windows PowerShell): 실행하기 **전에** 사용자에게 이렇게 알린다. Git·Node.js처럼 PC 전체에 설치되는 도구는
+  화면에 권한 확인 창(UAC)을 띄우고, 사용자가 누르지 않으면 설치가 취소된다.
+  > 이제 남은 프로그램을 설치합니다. 화면에 **"이 앱이 디바이스를 변경할 수 있도록 허용하시겠어요?"** 창이 두세 번 뜹니다
+  > (Git for Windows, Node.js 등). 뜰 때마다 **예**를 눌러 주세요.
+
   ```powershell
   irm https://raw.githubusercontent.com/lemoncloud-io/doki/master/projects/second-brain/config/scripts/setup-vault-windows.ps1 -OutFile "$env:TEMP\setup-vault-windows.ps1"
   powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\setup-vault-windows.ps1" -NonInteractive -RepoUrl $REPO_URL -Name $NAME -Email $EMAIL
@@ -163,6 +169,9 @@ github.com/lemoncloud-io/doki 의 SETUP.md 대로 설정해줘
 - **실패 시**: 스크립트의 `[실패]` 문구가 원인과 할 일을 적는다. 그대로 따르고 같은 명령을 다시 실행한다.
   - `Homebrew가 없습니다` → 2단계 "실패 시".
   - `GitHub 로그인이 필요합니다` → 4단계.
+  - (Windows) `You cancelled the installation` 또는 `Installer failed with exit code: 2` → 권한 확인 창(UAC)을 아무도 누르지
+    않아 취소된 것이다. 위 안내를 다시 보여 주고 사용자가 준비됐다고 하면 같은 명령을 다시 실행한다. 관리자 비밀번호를 묻는
+    창이면 회사 PC 정책이므로 IT 담당자에게 요청해 달라고 안내하고 멈춘다.
   - `폴더가 이미 있고 비어있지 않은데 git repo가 아닙니다` → 사용자에게 그 폴더를 어떻게 할지 묻는다. 지우지 말고,
     다른 위치를 원하면 `--target`(Windows `-TargetDir`)으로 다시 실행한다.
   - `다른 repo(…)의 checkout입니다` → 그 폴더는 6단계에서 고른 repo가 아닌 다른 위키다. 건드리지 말고 사용자에게
