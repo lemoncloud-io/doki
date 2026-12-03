@@ -260,17 +260,47 @@ if ($canPrompt -and -not (Test-Path (Join-Path $TargetDir ".git")) -and (Test-Te
 
 if (Test-Path (Join-Path $TargetDir ".git")) {
     Say "vault가 이미 있습니다: $TargetDir (clone 생략)"
+    # 개발자 모드 없이 clone하면 체크아웃이 중간에 끊겨 HEAD의 파일이 인덱스에서는 삭제로 남고 디스크에는 그대로 있다
+    # (실기기 확인, 2026-12-03: staged 삭제 812건, VAULT_RULES.md 포함·디스크에 있음). 사용자의 git rm은 디스크에서도
+    # 지우므로 "VAULT_RULES.md가 인덱스에서만 삭제됨"을 끊긴 체크아웃의 표지로 쓴다. 복구는 변경을 지울 수 있어 직접 하지 않는다.
+    $stagedDeletes = @(Invoke-Native { git -C $TargetDir diff --cached --diff-filter=D --name-only HEAD 2>$null })
+    if (($stagedDeletes -contains "VAULT_RULES.md") -and (Test-Path (Join-Path $TargetDir "VAULT_RULES.md"))) {
+        # 끊긴 체크아웃이 만드는 상태는 staged 삭제(D)와, HEAD 내용 그대로 디스크에 쓰였지만 인덱스에 없는 파일(??)뿐이다.
+        # 그 밖의 줄, 그리고 HEAD와 내용이 다른 ?? 파일은 사용자 변경이다(복구가 덮어쓴다). HEAD에 없는 새 파일은 복구가 건드리지 않는다.
+        $status = @(Invoke-Native { git -c core.quotepath=false -C $TargetDir status --porcelain --untracked-files=all 2>$null })
+        $headBlobs = @{}
+        Invoke-Native { git -c core.quotepath=false -C $TargetDir ls-tree -r HEAD 2>$null } | ForEach-Object {
+            $meta, $path = $_ -split "`t", 2; $headBlobs[$path] = ($meta -split ' ')[2]
+        }
+        # -like는 ?를 와일드카드로 읽어 "D  " 줄까지 잡는다 — 접두어는 StartsWith로 비교한다.
+        $untrackedInHead = @($status | Where-Object { $_.StartsWith('?? ') } | ForEach-Object { $_.Substring(3) } |
+            Where-Object { $headBlobs.ContainsKey($_) -and (Test-Path -LiteralPath (Join-Path $TargetDir $_) -PathType Leaf) })
+        $diskBlobs = @(if ($untrackedInHead.Count) { Invoke-Native { $untrackedInHead | git -C $TargetDir hash-object --stdin-paths 2>$null } })
+        $editedFiles = @(for ($i = 0; $i -lt $untrackedInHead.Count; $i++) {
+            if ($diskBlobs[$i] -ne $headBlobs[$untrackedInHead[$i]]) { "?? $($untrackedInHead[$i]) (HEAD와 내용 다름)" }
+        })
+        $otherChanges = @($status | Where-Object { $_ -notmatch '^(D  |\?\? )' }) + $editedFiles
+        $restore = "git -C `"$TargetDir`" restore --staged --worktree --source=HEAD :/"
+        if ($otherChanges.Count -eq 0) {
+            Fail "체크아웃이 끝나지 않은 폴더로 보입니다 — 인덱스에서만 삭제된 파일 $($stagedDeletes.Count)건, 그 밖의 변경 없음.`n개발자 모드를 켠 뒤 아래로 복구하고 재실행하세요 (되돌릴 사용자 변경이 없습니다):`n  $restore"
+        }
+        Fail "체크아웃이 끝나지 않은 폴더로 보이지만 커밋하지 않은 변경 $($otherChanges.Count)건이 함께 있습니다 (예: $($otherChanges[0])).`n아래 복구는 이 변경도 되돌립니다. 변경을 확인하고 필요하면 따로 보관한 뒤 실행하세요:`n  $restore"
+    }
 } elseif ((Test-Path $TargetDir) -and (Get-ChildItem $TargetDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
     Fail "$TargetDir 폴더가 이미 있고 비어있지 않은데 git repo가 아닙니다. 폴더를 비우거나 -TargetDir로 다른 경로를 지정해 재실행하세요."
 } else {
     if (-not (Test-SymlinkPrivilege)) {
-        Warn "심링크 생성 권한이 없습니다 — clone이 체크아웃 단계에서 실패할 수 있습니다.`n지금 중단(Ctrl+C)하고 Windows 설정 → 개인 정보 및 보안 → 개발자용 → 개발자 모드를 켠 뒤`n이 스크립트를 다시 실행하는 것을 권합니다. (또는 PowerShell을 관리자로 실행)"
+        # 비대화형(에이전트) 실행은 경고를 볼 사람이 없다 — clone하면 체크아웃이 끊긴 폴더만 남으므로 clone 전에 멈춘다.
+        if ($NonInteractive) {
+            Fail "심링크 생성 권한이 없습니다 — 개발자 모드가 꺼져 있습니다.`nWindows 설정 → 시스템 → 개발자용 → 개발자 모드를 켠 뒤 재실행하세요. (clone 전이라 정리할 것은 없습니다)"
+        }
+        Warn "심링크 생성 권한이 없습니다 — clone이 체크아웃 단계에서 실패할 수 있습니다.`n지금 중단(Ctrl+C)하고 Windows 설정 → 시스템 → 개발자용 → 개발자 모드를 켠 뒤`n이 스크립트를 다시 실행하는 것을 권합니다. (또는 PowerShell을 관리자로 실행)"
     }
     Say "vault clone 중: $RepoUrl → $TargetDir"
     # core.symlinks=true: .claude/skills 상대 심링크 보존 시도 (검증은 7번 단계)
     Invoke-Native { git clone -c core.symlinks=true $RepoUrl $TargetDir }
     if ($LASTEXITCODE -ne 0) {
-        Fail "clone 실패. 순서대로 확인하세요:`n  1) 심링크 권한 — 개발자 모드가 꺼져 있으면 체크아웃이 실패합니다 (설정 → 개인 정보 및 보안 → 개발자용).`n  2) repo 주소와 팀 repo 초대 수락 여부.`n  3) 로그인 — 'gh auth login'으로 브라우저 로그인 후 재실행."
+        Fail "clone 실패. 순서대로 확인하세요:`n  1) 심링크 권한 — 개발자 모드가 꺼져 있으면 체크아웃이 실패합니다 (설정 → 시스템 → 개발자용).`n  2) repo 주소와 팀 repo 초대 수락 여부.`n  3) 로그인 — 'gh auth login'으로 브라우저 로그인 후 재실행."
     }
 }
 
